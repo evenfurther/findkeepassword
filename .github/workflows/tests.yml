@@ -4,23 +4,32 @@ on:
 
 name: Continuous integration
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
 jobs:
   check:
     name: Check
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - uses: actions-rs/cargo@v1
-        with:
-          command: check
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal stable
+          rustup override set stable
+      - run: cargo check
 
   test:
     name: Test suite
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: check
     strategy:
@@ -28,62 +37,58 @@ jobs:
         toolchain: [stable, beta, nightly]
       fail-fast: false
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
         name: Checkout
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: ${{ runner.os }}-cargo-${{ matrix.toolchain }}-${{ hashFiles('Cargo.toml') }}
-      - uses: actions-rs/toolchain@v1
-        name: Install Rust toolchain
-        with:
-          profile: minimal
-          toolchain: ${{ matrix.toolchain }}
-          override: true
-      - uses: actions-rs/cargo@v1
-        name: Test in debug mode
-        with:
-          command: test
-          args: --tests
-      - uses: actions-rs/cargo@v1
-        name: Test in release mode
-        with:
-          command: test
-          args: --release --tests
+      - name: Install Rust toolchain
+        env:
+          TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          rustup toolchain install --profile minimal "$TOOLCHAIN"
+          rustup override set "$TOOLCHAIN"
+      - name: Test in debug mode
+        run: cargo test --tests
+      - name: Test in release mode
+        run: cargo test --release --tests
 
   fmt:
     name: Rustfmt
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: check
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal stable
+          rustup override set stable
       - run: rustup component add rustfmt
-      - uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all -- --check
+      - run: cargo fmt --all -- --check
 
   clippy:
     name: Clippy
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: check
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal stable
+          rustup override set stable
       - run: rustup component add clippy
-      - uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: -- -D warnings
+      - run: cargo clippy -- -D warnings
